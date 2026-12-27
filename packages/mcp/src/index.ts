@@ -122,6 +122,10 @@ server.tool(
 server.tool('composition_prepare', 'Create a HyperFrames scaffold from composition-manifest.json without overwriting authored HTML.', { project: z.string() }, ({ project }) => format(compositionTool.prepareComposition(project), project));
 server.tool('composition_reconcile', 'Apply manifest timing/audio metadata while preserving authored visual content.', { project: z.string() }, ({ project }) => format(compositionTool.reconcileComposition(project), project));
 
+server.tool('timeline_storyboard', 'Review shots in the browser. Confirm a displayed revision only after user approval.', {
+  production: z.string(), video_id: z.string().optional(), user_review: z.boolean().optional(),
+  confirm: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+}, p => format(compositionTool.reviewStoryboard(p), p.production));
 server.tool('timeline_prepare', 'Timeline prepare.', { production: z.string(), video_id: z.string().optional().describe(compositionTool.TIMELINE_VIDEO_ID_DESCRIPTION) }, (p) => format(compositionTool.prepareTimeline(p), p.production));
 server.tool('timeline_status', 'Timeline status.', { production: z.string(), video_id: z.string().optional().describe(compositionTool.TIMELINE_VIDEO_ID_DESCRIPTION) }, (p) => format(compositionTool.timelineStatus(p)));
 server.tool('timeline_check', 'Timeline check.', { production: z.string(), video_id: z.string().optional().describe(compositionTool.TIMELINE_VIDEO_ID_DESCRIPTION) }, (p) => format(compositionTool.checkTimeline(p)));
@@ -151,6 +155,10 @@ server.tool(
   },
   (a) => format(edit.reframe(a, editProgress)),
 );
+server.tool('edit_cutaways', 'Insert timed stills over a recording, retaining speech.', {
+  input: z.string(), output: z.string(), srt: z.string().optional(), audio: z.string().optional(),
+  inserts: z.array(z.object({ path: z.string(), start: z.number(), end: z.number() })).min(1).max(64),
+}, p => format(edit.cutaways(p, editProgress)));
 server.tool('edit_burnsubs', 'Burn captions, optionally covering a measured band of old captions.', { input: z.string(), srt: z.string(), output: z.string(), cover: z.object({ top: z.number(), bottom: z.number() }).optional() }, ({ input, srt, output, cover }) => format(edit.burnsubs(input, srt, output, { ...editProgress, cover })));
 server.tool(
   'edit_captions',
@@ -158,8 +166,8 @@ server.tool(
   {
     input: z.string(), transcript: z.string(), output: z.string(),
     emphasis: z.array(z.string()).optional().describe('Words or numbers to highlight wherever they are said'),
-    fixes: z.record(z.string()).optional().describe('What the transcript misheard, mapped to what was said'),
-    headings: z.record(z.string()).optional().describe('The words that bring a heading in, mapped to the heading shown at the top until the next'),
+    fixes: z.record(z.string(), z.string()).optional().describe('What the transcript misheard, mapped to what was said'),
+    headings: z.record(z.string(), z.string()).optional().describe('The words that bring a heading in, mapped to the heading shown at the top until the next'),
   },
   (a) => format(edit.captions(a, editProgress)),
 );
@@ -366,14 +374,15 @@ server.tool(
 );
 server.tool(
   'video',
-  'Generate a video clip via the configured BYO provider.',
+  'Generate or collect a video clip via the configured BYO provider.',
   {
     ...videoRequestFields,
+    prompt: z.string().optional().describe('Required for generation and native task recovery.'),
     output: z.string(),
     quote_id: z.string().optional().describe('Approved quote ID for an Orkas video request.'),
-    resume_task_id: z.string().optional().describe('Collect a previously accepted native video task for this output.'),
+    resume_task_id: z.string().optional().describe('Collect a previously accepted task using its original provider. For legacy tasks, pass the ID and a new output without generation inputs.'),
   },
-  ({ resume_task_id, ...params }) => format(video.generateVideo(params, undefined, { resumeTaskId: resume_task_id })),
+  ({ prompt, resume_task_id, ...params }) => format(video.generateVideo({ ...params, prompt: prompt ?? '' }, undefined, { resumeTaskId: resume_task_id })),
 );
 
 // --- skills ----------------------------------------------------------------
